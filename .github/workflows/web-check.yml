@@ -1,0 +1,77 @@
+name: Web check
+
+# The Vercel web app: unit tests, build, API tests, a phone-size and a
+# desktop-size browser walkthrough (test engine), and a run of the REAL Piper
+# and Kokoro voices in Chromium. Downloads: the run page -> Artifacts.
+
+on:
+  workflow_dispatch:
+  pull_request:
+    branches: [main]
+  push:
+    branches: [main]
+
+jobs:
+  web:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v7
+
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 22
+          cache: npm
+
+      - uses: actions/setup-python@v7
+        with:
+          python-version: "3.11"
+
+      - name: Install
+        run: |
+          npm ci
+          python -m pip install -r api/requirements.txt pytest responses playwright
+          python -m playwright install --with-deps chromium
+
+      - name: Unit tests (web)
+        run: npm test
+
+      - name: API tests
+        run: python -m pytest -q tests/test_web_api.py
+
+      - name: Build
+        run: npm run build
+
+      - name: Start test API and app
+        run: |
+          python tests/web/mock_api.py > ci-out-api.log 2>&1 &
+          npx vite preview --config web/vite.config.js --host 127.0.0.1 --port 4173 --strictPort > ci-out-preview.log 2>&1 &
+          for i in $(seq 1 30); do
+            if curl -sf http://127.0.0.1:4173/api/health; then echo " ready"; exit 0; fi
+            sleep 1
+          done
+          echo "Servers didn't start:"; cat ci-out-api.log ci-out-preview.log; exit 1
+
+      - name: Browser test, phone size
+        run: python tests/web/e2e_web.py --out ci-out/web/phone
+
+      - name: Browser test, desktop size
+        run: python tests/web/e2e_web.py --desktop --out ci-out/web/desktop
+
+      - name: Real voices (Piper + Kokoro in Chromium)
+        timeout-minutes: 15
+        run: python tests/web/real_voices.py --out ci-out/web/voices
+
+      - name: Server logs
+        if: failure()
+        run: cat ci-out-api.log ci-out-preview.log || true
+
+      - name: Upload results
+        if: always()
+        uses: actions/upload-artifact@v7
+        with:
+          name: tinbook-web-check
+          path: |
+            ci-out/web/
+            ci-out-*.log
+          if-no-files-found: warn

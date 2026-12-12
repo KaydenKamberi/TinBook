@@ -1,0 +1,57 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+    <title>Tinbook</title>
+    <meta name="description" content="Free public-domain books, read aloud by a voice on your own device." />
+    <meta name="theme-color" content="#20262e" media="(prefers-color-scheme: dark)" />
+    <meta name="theme-color" content="#f3f5f2" media="(prefers-color-scheme: light)" />
+    <meta name="apple-mobile-web-app-capable" content="yes" />
+    <meta name="mobile-web-app-capable" content="yes" />
+    <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
+    <meta name="apple-mobile-web-app-title" content="Tinbook" />
+    <link rel="manifest" href="/manifest.webmanifest" />
+    <link rel="icon" type="image/png" href="/icons/favicon-64.png" />
+    <link rel="apple-touch-icon" href="/icons/apple-touch-icon.png" />
+  </head>
+  <body>
+    <div id="app" class="app">
+      <header class="topbar">
+        <h1 id="view-title" class="topbar-title">Library</h1>
+        <div id="topbar-status" class="topbar-status" aria-live="polite"></div>
+      </header>
+
+      <main class="views">
+        <section id="view-library" class="view" aria-labelledby="view-title"></section>
+        <section id="view-search" class="view" hidden></section>
+        <section id="view-voices" class="view" hidden></section>
+      </main>
+
+      <div id="mini" class="mini" hidden></div>
+
+      <nav class="tabbar" aria-label="Sections">
+        <a href="#/library" data-tab="library" class="tab">
+          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 4h3v16H5zM10 4h3v16h-3zM15.2 4.6l2.9-.8 4 15.4-2.9.8z"/></svg>
+          <span>Library</span>
+        </a>
+        <a href="#/search" data-tab="search" class="tab">
+          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M10.5 3a7.5 7.5 0 0 1 6 12l4.3 4.2-1.6 1.6-4.2-4.3A7.5 7.5 0 1 1 10.5 3zm0 2.2a5.3 5.3 0 1 0 0 10.6 5.3 5.3 0 0 0 0-10.6z"/></svg>
+          <span>Find books</span>
+        </a>
+        <a href="#/voices" data-tab="voices" class="tab">
+          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3a3.5 3.5 0 0 1 3.5 3.5v5a3.5 3.5 0 0 1-7 0v-5A3.5 3.5 0 0 1 12 3zm-6.5 8.5h2a4.5 4.5 0 0 0 9 0h2a6.5 6.5 0 0 1-5.5 6.4V21h-2v-3.1a6.5 6.5 0 0 1-5.5-6.4z"/></svg>
+          <span>Voices</span>
+        </a>
+      </nav>
+
+      <section id="player" class="player" hidden aria-label="Player"></section>
+
+      <div id="sheet-backdrop" class="sheet-backdrop" hidden></div>
+      <section id="sheet" class="sheet" hidden role="dialog" aria-modal="true"></section>
+
+      <div id="toast" class="toast" role="status" aria-live="polite" hidden></div>
+    </div>
+    <script type="module" src="/src/main.js"></script>
+  </body>
+</html>

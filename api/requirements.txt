@@ -1,0 +1,5 @@
+# Dependencies for the Vercel function in api/index.py only.
+# Kept separate from the root requirements.txt (desktop app: Piper, Kokoro, pywebview),
+# which would be far too big for a serverless function.
+flask>=3,<4
+requests>=2,<3

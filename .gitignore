@@ -21,3 +21,9 @@ config.local.json
 # OS junk
 .DS_Store
 Thumbs.db
+
+# Web app (npm + Vite)
+node_modules/
+web/dist/
+web/public/vendor/
+ci-out/
