@@ -3,7 +3,7 @@ import * as generator from "../lib/generator.js";
 import * as player from "../lib/player.js";
 import { STATUS, summarize } from "../lib/scheduler.js";
 import * as store from "../lib/store.js";
-import { closeSheet, esc, openSheet, toast } from "../ui.js";
+import { closeSheet, coverHtml, esc, openSheet, toast } from "../ui.js";
 import { fillVoiceSelect, voiceHint } from "./voicePicker.js";
 
 let onChange = () => {};
@@ -17,12 +17,15 @@ export function openBookMenu(book) {
     (sheet, close) => {
       sheet.innerHTML = `
         <div class="sheet-grip"></div>
-        <h2>${esc(book.title)}</h2>
+        <div class="sheet-head">
+          ${coverHtml({ key: book.gutenbergId, title: book.title, authors: book.authors }, "s")}
+          <div><h2>${esc(book.title)}</h2></div>
+        </div>
         <ul class="menu-list">
           <li><button type="button" data-act="voice">Change the voice</button></li>
           ${counts.skipped ? `<li><button type="button" data-act="skipped">${counts.skipped === 1 ? "Make the skipped chapter" : `Make the ${counts.skipped} skipped chapters`}</button></li>` : ""}
           ${counts.error ? `<li><button type="button" data-act="retry">${counts.error === 1 ? "Try the failed chapter again" : `Try the ${counts.error} failed chapters again`}</button></li>` : ""}
-          <li><button type="button" data-act="delete" class="danger">Remove from library</button></li>
+          <li><button type="button" data-act="delete" class="danger">Take off the shelf</button></li>
         </ul>`;
       sheet.addEventListener("click", async (event) => {
         const act = event.target.closest("[data-act]")?.dataset.act;

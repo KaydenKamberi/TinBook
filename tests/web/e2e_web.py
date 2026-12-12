@@ -78,7 +78,7 @@ def run(base: str, out: Path, desktop: bool) -> None:
         shot(page, out, "03-add-sheet")
         page.get_by_role("button", name="Add and start listening").click()
 
-        expect(page.locator(".player-title")).to_have_text("Frankenstein; Or, The Modern Prometheus")
+        expect(page.locator(".player-title")).to_have_text("Frankenstein")
         state = wait_for(page, lambda s: s["playing"] and s["chapter"] == 1, 40, "chapter 2 to play")
         assert state["statuses"][0] == "skipped", state
         shot(page, out, "04-player-playing")
@@ -118,14 +118,15 @@ def run(base: str, out: Path, desktop: bool) -> None:
         shot(page, out, "08-voices")
 
         # Library shows the book with spine bars.
-        page.get_by_role("link", name="Library").click()
-        expect(page.locator(".book-title")).to_have_text("Frankenstein; Or, The Modern Prometheus")
-        assert page.locator("#view-library .spine").count() == 3
+        page.get_by_role("link", name="Shelf").click()
+        expect(page.locator(".card-title")).to_contain_text("Borrowed")
+        expect(page.locator(".tile .cover-title")).to_have_text("Frankenstein")
+        assert page.locator("#view-library .tile").count() == 1
         shot(page, out, "09-library")
 
         # Remove the book.
         page.get_by_role("button", name="Options for Frankenstein; Or, The Modern Prometheus").click()
-        page.get_by_role("button", name="Remove from library").click()
+        page.get_by_role("button", name="Take off the shelf").click()
         page.get_by_role("button", name="Tap again to remove it and its audio").click()
         expect(page.get_by_role("heading", name="Your shelf is empty")).to_be_visible()
 

@@ -4,7 +4,7 @@ import * as generator from "../lib/generator.js";
 import * as player from "../lib/player.js";
 import { initialChapters } from "../lib/scheduler.js";
 import * as store from "../lib/store.js";
-import { $, authorsLine, esc, fmtDuration, openSheet, toast } from "../ui.js";
+import { $, authorsLine, coverHtml, esc, fmtDuration, openSheet, toast } from "../ui.js";
 import { getBooks } from "./library.js";
 import { fillVoiceSelect, voiceHint } from "./voicePicker.js";
 
@@ -99,13 +99,16 @@ export function render() {
     .map(
       (r) => `
       <li><button class="result" type="button" data-pick="${r.gutenberg_id}">
-        <div class="result-title">${esc(r.title)}</div>
-        <div class="result-meta">${esc(authorsLine(r.authors))}${owned.has(r.gutenberg_id) ? ', <span class="owned">in your library</span>' : ""}</div>
+        ${coverHtml({ key: r.gutenberg_id, title: r.title, authors: r.authors }, "s")}
+        <span class="result-text">
+          <div class="result-title">${esc(r.title)}</div>
+          <div class="result-meta">${esc(authorsLine(r.authors))}${owned.has(r.gutenberg_id) ? ', <span class="owned">on your shelf</span>' : ""}</div>
+        </span>
       </button></li>`,
     )
     .join("");
   body.innerHTML = `
-    ${!results.length && !message && !loading ? '<p class="hint">Every book here is free and in the public domain: Austen, Dickens, Dostoyevsky, Shelley, Twain and about 70,000 more.</p>' : ""}
+    ${!results.length && !message && !loading ? '<p class="hint">Every book here is free to borrow forever: Austen, Dickens, Dostoyevsky, Shelley, Twain and about 70,000 more from Project Gutenberg.</p>' : ""}
     ${message ? `<div class="notice">${esc(message)}</div>` : ""}
     ${list ? `<ul class="results">${list}</ul>` : ""}
     ${loading ? '<div class="loading"><span class="spinner"></span>Searching Gutenberg</div>' : ""}
@@ -119,13 +122,15 @@ export async function openAddSheet(result) {
     async (sheet, close) => {
       sheet.innerHTML = `
         <div class="sheet-grip"></div>
-        <h2>${esc(result.title)}</h2>
-        <p class="sub">${esc(authorsLine(result.authors))}</p>
+        <div class="sheet-head">
+          ${coverHtml({ key: result.gutenberg_id, title: result.title, authors: result.authors }, "s")}
+          <div><h2>${esc(result.title)}</h2><p class="sub">${esc(authorsLine(result.authors))}</p></div>
+        </div>
         <div class="add-body"></div>`;
       const bodyEl = sheet.querySelector(".add-body");
       if (existing) {
         bodyEl.innerHTML = `
-          <p>This book is already in your library.</p>
+          <p>This book is already on your shelf.</p>
           <div class="sheet-actions"><button class="btn btn-primary btn-block" type="button" data-act="open">Open it</button></div>`;
         bodyEl.querySelector("[data-act=open]").onclick = () => {
           close();
