@@ -51,6 +51,6 @@ export function voiceHint(voiceId, { installed, build, voices }) {
     const size = voice.engine === "kokoro" ? build.sizeBytes : voice.sizeBytes;
     if (size) parts.push(`Downloads once (${formatMB(size)}), then works offline.`);
   }
-  if (voice.engine === "kokoro") parts.push("Takes longer to make than Piper, especially on a phone.");
+  if (voice.engine === "kokoro") parts.push("On a phone it can make chapters slower than you listen to them; Piper keeps up easily.");
   return parts.join(". ").replace(/\.\./g, ".");
 }

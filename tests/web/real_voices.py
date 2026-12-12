@@ -33,6 +33,8 @@ async ([voice, text]) => {
   const installed = await t.engines.installedVoices();
   const {blob, duration} = await t.engines.synthesize(voice, [{text, paragraphEnd: true}], () => {});
   const made = performance.now();
+  const again = await t.engines.synthesize(voice, [{text, paragraphEnd: true}], () => {});
+  const warm = performance.now();
   const bytes = new Uint8Array(await blob.arrayBuffer());
   let binary = "";
   for (let i = 0; i < bytes.length; i += 0x8000) binary += String.fromCharCode(...bytes.subarray(i, i + 0x8000));
@@ -42,6 +44,8 @@ async ([voice, text]) => {
     size: bytes.length,
     downloadSeconds: (downloaded - started) / 1000,
     synthSeconds: (made - downloaded) / 1000,
+    warmSynthSeconds: (warm - made) / 1000,
+    warmRealtimeFactor: again.duration / ((warm - made) / 1000),
     mp3: btoa(binary),
   };
 }
