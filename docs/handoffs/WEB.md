@@ -65,6 +65,9 @@ python tests/web/real_voices.py           # needs huggingface.co
 - **Duplicate runtime files:** Vite also emits its own copies of the two onnxruntime `.wasm` files under `assets/`. They're unused because the workers point at `/vendor/`. That costs about 36 MB of deploy size and nothing at runtime.
 - **The desktop app's Wave 4 (CP4A–CP4D) is still unbuilt.** The voice picker and start-from-chapter features now exist in the web app instead. If the desktop app should get them too, Wave 4 in `docs/CHECKPOINTS.md` is still valid as written.
 
+## Vercel gotcha (fixed)
+Don't set `installCommand` in `vercel.json`. When it's set, Vercel's Python builder runs that command *instead of* installing `api/requirements.txt`, and the function fails with `No module named 'flask'`. Without it, Vercel runs `npm install` for the web build and installs `api/requirements.txt` for the function on its own.
+
 ## Contract changes
 None to existing contracts. New: ARCHITECTURE §11 (web app). AGENTS.md now allows npm and Vite in `web/` only.
 
