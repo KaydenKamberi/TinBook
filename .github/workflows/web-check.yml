@@ -45,11 +45,12 @@ jobs:
       - name: Start test API and app
         run: |
           python tests/web/mock_api.py > ci-out-api.log 2>&1 &
-          npx vite preview --config web/vite.config.js --port 4173 --strictPort > ci-out-preview.log 2>&1 &
+          npx vite preview --config web/vite.config.js --host 127.0.0.1 --port 4173 --strictPort > ci-out-preview.log 2>&1 &
           for i in $(seq 1 30); do
-            curl -sf http://127.0.0.1:4173/api/health && break
+            if curl -sf http://127.0.0.1:4173/api/health; then echo " ready"; exit 0; fi
             sleep 1
           done
+          echo "Servers didn't start:"; cat ci-out-api.log ci-out-preview.log; exit 1
 
       - name: Browser test, phone size
         run: python tests/web/e2e_web.py --out ci-out/web/phone
@@ -60,6 +61,10 @@ jobs:
       - name: Real voices (Piper + Kokoro in Chromium)
         timeout-minutes: 15
         run: python tests/web/real_voices.py --out ci-out/web/voices
+
+      - name: Server logs
+        if: failure()
+        run: cat ci-out-api.log ci-out-preview.log || true
 
       - name: Upload results
         if: always()

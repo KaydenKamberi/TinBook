@@ -47,7 +47,7 @@ npm ci && npm test
 python -m pytest -q
 npm run build
 python tests/web/mock_api.py &            # fixture books on :5001
-npx vite preview --config web/vite.config.js --port 4173 &
+npx vite preview --config web/vite.config.js --host 127.0.0.1 --port 4173 &
 python tests/web/e2e_web.py               # phone size
 python tests/web/e2e_web.py --desktop
 python tests/web/real_voices.py           # needs huggingface.co
