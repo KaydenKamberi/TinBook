@@ -18,7 +18,7 @@
     "@breezystack/lamejs": "1.2.7",
     "@diffusionstudio/piper-wasm": "1.0.0",
     "@fontsource-variable/fraunces": "5.3.1",
-    "@fontsource/atkinson-hyperlegible": "5.3.1",
+    "@fontsource-variable/literata": "5.3.1",
     "@huggingface/transformers": "3.8.1",
     "@mintplex-labs/piper-tts-web": "1.0.5",
     "kokoro-js": "1.2.1",

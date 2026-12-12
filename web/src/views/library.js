@@ -1,7 +1,7 @@
 import * as generator from "../lib/generator.js";
 import { summarize } from "../lib/scheduler.js";
 import * as store from "../lib/store.js";
-import { $, authorsLine, esc, percent, spinesHtml } from "../ui.js";
+import { $, coverHtml, esc, percent } from "../ui.js";
 import { openBookMenu } from "./bookMenu.js";
 
 let books = [];
@@ -16,24 +16,30 @@ export function getBooks() {
   return books;
 }
 
-function statusLine(book, gen) {
+function borrowed(time) {
+  try {
+    return new Date(time).toLocaleDateString(undefined, { month: "short", day: "numeric" });
+  } catch {
+    return "";
+  }
+}
+
+/** The rubber stamp on the checkout card: {text, kind, title}. */
+function stamp(book, gen) {
   const counts = summarize(book);
   const current = gen.current?.bookId === book.id ? gen.current : null;
   const failed = gen.failedVoices.get(book.voice);
   const dl = gen.downloading.get(book.voice);
-  if (failed) return `<span class="warn">${esc(failed)}</span>`;
-  if (dl && current) return `<strong>Downloading the voice, ${percent(dl.loaded, dl.total)}%</strong>`;
-  if (current) {
-    const pct = current.stage === "speaking" ? `, ${percent(current.done, current.total)}%` : "";
-    return `<strong>Making chapter ${current.index + 1}${pct}</strong>`;
-  }
-  const parts = [];
   const playable = counts.total - counts.skipped;
-  if (counts.done === playable) parts.push("Every chapter is ready");
-  else parts.push(`${counts.done} of ${playable} chapters ready`);
-  if (counts.skipped) parts.push(`${counts.skipped} skipped`);
-  if (counts.error) parts.push(`<span class="warn">${counts.error} failed</span>`);
-  return parts.join(", ");
+  if (failed) return { text: "Voice failed", kind: "", title: failed };
+  if (dl && current) return { text: `Getting voice, ${percent(dl.loaded, dl.total)}%`, kind: "is-making" };
+  if (current) {
+    const pct = current.stage === "speaking" && current.total ? `, ${percent(current.done, current.total)}%` : "";
+    return { text: `Making ch. ${current.index + 1}${pct}`, kind: "is-making" };
+  }
+  if (counts.error) return { text: `${counts.error} failed`, kind: "" };
+  if (counts.done === playable) return { text: "All ready", kind: "is-done" };
+  return { text: `${counts.done} of ${playable} ready`, kind: "is-done" };
 }
 
 export function render() {
@@ -42,8 +48,9 @@ export function render() {
   if (!books.length) {
     root.innerHTML = `
       <div class="empty">
+        <div class="empty-shelf" aria-hidden="true"></div>
         <h2>Your shelf is empty</h2>
-        <p>Find a free classic from Project Gutenberg and it will be read aloud to you.</p>
+        <p>Pick a free classic from Project Gutenberg and it will be read aloud to you.</p>
         <a class="btn btn-primary" href="#/search">Find a book</a>
       </div>`;
     return;
@@ -52,16 +59,21 @@ export function render() {
     .map((book) => {
       const p = progress[book.id];
       const chapter = p?.chapter ?? 0;
-      const making = gen.current?.bookId === book.id ? gen.current.index : -1;
+      const total = book.chapters.length;
+      const heard = Math.round((chapter / Math.max(1, total)) * 100);
+      const s = stamp(book, gen);
       return `
-        <li class="book" data-id="${esc(book.id)}">
-          <button class="book-main" type="button" data-open="${esc(book.id)}" aria-label="Open ${esc(book.title)}">
-            <h2 class="book-title">${esc(book.title)}</h2>
-            <p class="book-author">${esc(authorsLine(book.authors))}</p>
-            ${spinesHtml(book, { current: chapter, heardThrough: chapter - 1, making })}
-            <div class="book-status">Chapter ${chapter + 1} of ${book.chapters.length}. ${statusLine(book, gen)}</div>
+        <li class="tile">
+          <button class="tile-open" type="button" data-open="${esc(book.id)}" aria-label="Open ${esc(book.title)}">
+            <div class="tile-cover">${coverHtml({ key: book.gutenbergId, title: book.title, authors: book.authors })}</div>
+            <div class="card">
+              <span class="card-title">Borrowed ${esc(borrowed(book.addedAt))}</span>
+              <div class="card-row"><span>Chapter ${chapter + 1}</span><span>of ${total}</span></div>
+              <div class="card-bar"><span style="width:${heard}%"></span></div>
+              <span class="stamp ${s.kind}"${s.title ? ` title="${esc(s.title)}"` : ""}>${esc(s.text)}</span>
+            </div>
           </button>
-          <button class="icon-btn" type="button" data-menu="${esc(book.id)}" aria-label="Options for ${esc(book.title)}">
+          <button class="icon-btn tile-menu" type="button" data-menu="${esc(book.id)}" aria-label="Options for ${esc(book.title)}">
             <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="5" cy="12" r="2"/><circle cx="12" cy="12" r="2"/><circle cx="19" cy="12" r="2"/></svg>
           </button>
         </li>`;

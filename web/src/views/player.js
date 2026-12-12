@@ -4,7 +4,7 @@ import { findVoice } from "../lib/catalog.js";
 import * as generator from "../lib/generator.js";
 import * as player from "../lib/player.js";
 import { STATUS, summarize } from "../lib/scheduler.js";
-import { $, ICONS, authorsLine, esc, fmtDuration, fmtTime, openSheet, percent, spinesHtml } from "../ui.js";
+import { $, ICONS, authorsLine, coverHtml, coverTitle, esc, fmtDuration, fmtTime, openSheet, percent, spinesHtml } from "../ui.js";
 import { openBookMenu } from "./bookMenu.js";
 
 let builtFor = null; // book id the full player DOM was built for
@@ -49,10 +49,11 @@ function build(p) {
         <button class="icon-btn" type="button" data-menu aria-label="Book options">${ICONS.more}</button>
       </div>
       <div class="player-book">
-        <h2 class="player-title">${esc(book.title)}</h2>
+        ${coverHtml({ key: book.gutenbergId, title: book.title, authors: book.authors }, "l")}
+        <h2 class="player-title">${esc(coverTitle(book.title))}</h2>
         <p class="player-author">${esc(authorsLine(book.authors))}</p>
       </div>
-      <button class="player-shelf" type="button" data-chapters aria-label="Show chapters" style="all:unset;cursor:pointer;display:block;margin:28px 0 8px"></button>
+      <button class="player-shelf" type="button" data-chapters aria-label="Show chapters" style="all:unset;cursor:pointer;display:block;margin:22px 0 6px"></button>
       <div class="player-chapter" data-chapter-title></div>
       <div class="player-state" data-state aria-live="polite"></div>
       <div class="scrub">
@@ -130,6 +131,7 @@ export function renderMini() {
   const sub = p.waiting ? "Making this chapter" : chapter?.title ?? "";
   const fill = p.duration ? (p.position / p.duration) * 100 : 0;
   const html = `
+    ${coverHtml({ key: p.book.gutenbergId, title: p.book.title, authors: p.book.authors }, "s")}
     <button class="mini-text" type="button" data-mini-open aria-label="Open player: ${esc(p.book.title)}"><span class="mini-title">${esc(p.book.title)}</span><span class="mini-sub">${esc(sub)}</span></button>
     <button class="mini-play" type="button" data-mini-toggle aria-label="${showPause ? "Pause" : "Play"}">${showPause ? ICONS.pause : ICONS.play}</button>
     <span class="mini-bar"><span style="width:${fill}%"></span></span>`;

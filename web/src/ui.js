@@ -108,7 +108,7 @@ export function closeSheet() {
 
 export const sheetIsOpen = () => !$("#sheet").hidden;
 
-/** Spine bars for a chapter list. */
+/** Chapter ribbons: one bar per chapter (heard, made, making, skipped). */
 export function spinesHtml(book, { current = -1, heardThrough = -1, making = -1 } = {}) {
   const dense = book.chapters.length > 60 ? " dense" : "";
   const bars = book.chapters
@@ -123,4 +123,58 @@ export function spinesHtml(book, { current = -1, heardThrough = -1, making = -1 
     })
     .join("");
   return `<div class="spines${dense}" aria-hidden="true">${bars}</div>`;
+}
+
+// ---------- generated cloth covers ----------
+// Every book gets a cloth colour picked from its Gutenberg number, so the
+// same book always looks the same on every device.
+const CLOTHS = [
+  { name: "plum", cloth: "#6b3557" },
+  { name: "moss", cloth: "#55633a" },
+  { name: "rust", cloth: "#94462b" },
+  { name: "ink", cloth: "#2f4a63" },
+  { name: "mustard", cloth: "#9a7629" },
+  { name: "teal", cloth: "#2f6461" },
+  { name: "oxblood", cloth: "#76303a" },
+  { name: "heather", cloth: "#655477" },
+];
+
+function hash(value) {
+  let h = 2166136261;
+  for (const ch of String(value)) {
+    h ^= ch.codePointAt(0);
+    h = Math.imul(h, 16777619);
+  }
+  return h >>> 0;
+}
+
+export function clothFor(key) {
+  const n = Number(key);
+  const index = Number.isInteger(n) && n > 0 ? (n * 7 + 3) % CLOTHS.length : hash(key) % CLOTHS.length;
+  return CLOTHS[index];
+}
+
+/** Short title for a cover: drops subtitles after ";" or ":" when long. */
+export function coverTitle(title) {
+  const text = String(title ?? "").trim();
+  const short = text.split(/[;:]/)[0].trim();
+  return short.length >= 3 ? short : text;
+}
+
+/**
+ * A cloth-bound cover. size: "s" (thumbnail), "m" (shelf), "l" (player).
+ */
+export function coverHtml({ key, title, authors }, size = "m") {
+  const { cloth } = clothFor(key ?? title);
+  const t = coverTitle(title);
+  const longestWord = Math.max(0, ...t.split(/\s+/).map((w) => w.length));
+  let long = t.length > 34 ? " is-long" : t.length > 18 ? " is-mid" : "";
+  if (longestWord > 10) long += " has-long-word";
+  return `
+    <div class="cover cover-${size}${long}" style="--cloth:${cloth}" aria-hidden="true">
+      <div class="cover-frame">
+        <span class="cover-title">${esc(t)}</span>
+        ${size === "s" ? "" : `<span class="cover-rule"></span><span class="cover-author">${esc(authorsLine(authors))}</span>`}
+      </div>
+    </div>`;
 }

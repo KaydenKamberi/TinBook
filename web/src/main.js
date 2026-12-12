@@ -10,7 +10,7 @@ import * as playerView from "./views/player.js";
 import * as search from "./views/search.js";
 import * as voices from "./views/voices.js";
 
-const TITLES = { library: "Library", search: "Find books", voices: "Voices" };
+const TITLES = { library: "Your shelf", search: "Find books", voices: "Voices" };
 let currentView = "library";
 
 // ?engine=fake swaps in a beeping test engine (used by the automated browser tests).
