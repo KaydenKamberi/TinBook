@@ -74,15 +74,42 @@ export function unlock() {
   }
 }
 
+let lastSaved = null; // what was last written, so unchanged saves are skipped
+
 export async function save() {
   if (!state.bookId) return;
-  await store.saveProgress({
+  const record = {
     bookId: state.bookId,
     chapter: state.chapter,
     position: state.waiting ? pendingSeek ?? 0 : audio.currentTime || 0,
     speed: state.speed,
     finished: state.ended,
-  });
+  };
+  // Saving an unchanged place would give it a newer time and could
+  // overwrite a newer place synced from another device.
+  if (
+    lastSaved &&
+    lastSaved.bookId === record.bookId &&
+    lastSaved.chapter === record.chapter &&
+    Math.abs(lastSaved.position - record.position) < 1 &&
+    lastSaved.speed === record.speed &&
+    lastSaved.finished === record.finished
+  ) {
+    return;
+  }
+  lastSaved = record;
+  await store.saveProgress(record);
+}
+
+/** Sync brought a newer place for a book from another device. */
+export async function externalProgress(p) {
+  if (p.bookId !== state.bookId) return;
+  lastSaved = { bookId: p.bookId, chapter: p.chapter, position: p.position, speed: p.speed, finished: p.finished };
+  if (!audio.paused && !state.waiting) return; // listening here right now: keep going
+  state.speed = p.speed ?? state.speed;
+  if (p.chapter === state.chapter && Math.abs((audio.currentTime || 0) - p.position) < 2) return;
+  state.chapter = p.chapter;
+  await load(p.chapter, p.position, false);
 }
 
 function startSaving() {
@@ -120,9 +147,12 @@ export async function open(bookId, { chapter = null, play = false } = {}) {
   state.book = book;
   state.speed = progress?.speed ?? (await store.getSetting("speed")) ?? 1;
   state.ended = false;
-  const start = chapter ?? progress?.chapter ?? book.chapters.findIndex((c) => c.status !== STATUS.SKIPPED);
+  const start = Math.max(0, chapter ?? progress?.chapter ?? book.chapters.findIndex((c) => c.status !== STATUS.SKIPPED));
   const position = chapter === null || chapter === progress?.chapter ? progress?.position ?? 0 : 0;
-  await load(Math.max(0, start), position, play);
+  // Opening a book isn't a change of place: don't save it as one.
+  state.chapter = start;
+  lastSaved = progress ? { bookId, chapter: progress.chapter, position: progress.position, speed: progress.speed, finished: progress.finished } : null;
+  await load(start, position, play);
 }
 
 /** Load a chapter; plays when ready if `play`. */

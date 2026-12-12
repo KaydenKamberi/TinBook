@@ -3,6 +3,8 @@ import * as engines from "./lib/engines.js";
 import * as generator from "./lib/generator.js";
 import * as player from "./lib/player.js";
 import * as store from "./lib/store.js";
+import * as sync from "./lib/sync.js";
+import * as account from "./views/account.js";
 import { $, closeSheet, percent, sheetIsOpen, toast } from "./ui.js";
 import * as bookMenu from "./views/bookMenu.js";
 import * as library from "./views/library.js";
@@ -127,6 +129,23 @@ async function main() {
   });
   document.addEventListener("keydown", keyboard);
 
+  // Sync events: changes here go up a few seconds later; changes from other devices come down.
+  window.addEventListener("tinbook:progress", () => sync.schedule(15000));
+  window.addEventListener("tinbook:meta", () => sync.schedule(2000));
+  window.addEventListener("tinbook:removed", (event) => sync.rememberRemoval(event.detail));
+  window.addEventListener("tinbook:library-changed", async () => {
+    await library.refresh();
+    // The open book was removed on another device.
+    const open = location.hash.match(/^#\/book\/([^/]+)$/);
+    if (open && !(await store.getBook(decodeURIComponent(open[1])))) location.hash = `#/${currentView}`;
+  });
+  sync.subscribe(() => account.renderButton());
+  $("#sync-button").addEventListener("click", () => account.openAccount());
+
+  // Pull the latest from the cloud before opening your last book, so it opens
+  // at the place you reached on your other device (gives up after 4 s offline).
+  await Promise.race([sync.start().catch(() => {}), new Promise((r) => setTimeout(r, 4000))]);
+
   await library.refresh();
   // Pick up where you left off: load the most recently played book into the mini player.
   const progress = await store.allProgress();
@@ -146,7 +165,7 @@ async function main() {
   }
 
   // Hooks for the automated browser tests.
-  window.__tinbook = { store, generator, player, engines };
+  window.__tinbook = { store, generator, player, engines, sync };
 }
 
 main().catch((error) => {

@@ -58,6 +58,9 @@ jobs:
       - name: Browser test, desktop size
         run: python tests/web/e2e_web.py --desktop --out ci-out/web/desktop
 
+      - name: Sync between two devices (fake Supabase)
+        run: python tests/web/e2e_sync.py
+
       - name: Real voices (Piper + Kokoro in Chromium)
         timeout-minutes: 15
         run: python tests/web/real_voices.py --out ci-out/web/voices
