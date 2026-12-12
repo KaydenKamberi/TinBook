@@ -212,6 +212,7 @@ export async function addBook(book, voice, startChapter = 0) {
     authors: book.authors,
     voice,
     addedAt: Date.now(),
+    metaUpdatedAt: Date.now(),
     chapters: initialChapters(book.chapters, startChapter),
   };
   const speed = (await store.getSetting("speed")) ?? 1;
@@ -224,5 +225,6 @@ export async function addBook(book, voice, startChapter = 0) {
   // Ask the browser not to clear our storage when space runs low.
   navigator.storage?.persist?.().catch(() => {});
   generator.focus(id, startChapter);
+  store.notify("tinbook:meta", { bookId: id });
   return record;
 }

@@ -151,10 +151,20 @@ export async function allProgress() {
   return Object.fromEntries(rows.map((row) => [row.bookId, row]));
 }
 
+export function notify(type, detail) {
+  if (typeof window !== "undefined" && window.dispatchEvent) window.dispatchEvent(new CustomEvent(type, { detail }));
+}
+
 export async function saveProgress(progress) {
   const record = { ...progress, updatedAt: Date.now() };
   await put("progress", record);
+  notify("tinbook:progress", record);
   return record;
+}
+
+/** Store a place in a book exactly as given (sync uses this to keep the other device's time). */
+export async function putProgress(progress) {
+  await put("progress", progress);
 }
 
 export const getSetting = (name) => get("settings", name);

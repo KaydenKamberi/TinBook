@@ -86,6 +86,7 @@ export function openSheet(render, { label = "Dialog", onClose } = {}) {
   const close = () => {
     sheet.hidden = true;
     backdrop.hidden = true;
+    sheet.dispatchEvent(new Event("tinbook:closed"));
     sheet.innerHTML = "";
     document.removeEventListener("keydown", onKey);
     if (sheetClose === close) sheetClose = null;

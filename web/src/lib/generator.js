@@ -122,7 +122,11 @@ export async function request(bookId, index) {
   const chapter = book?.chapters[index];
   if (!chapter) return;
   if (chapter.status === STATUS.SKIPPED || chapter.status === STATUS.ERROR) {
-    await store.updateChapter(bookId, index, { status: STATUS.PENDING, error: null });
+    await store.updateBook(bookId, (b) => {
+      Object.assign(b.chapters[index], { status: STATUS.PENDING, error: null });
+      if (chapter.status === STATUS.SKIPPED) b.metaUpdatedAt = Date.now();
+    });
+    if (chapter.status === STATUS.SKIPPED) store.notify("tinbook:meta", { bookId });
   }
   if (chapter.status !== STATUS.DONE) state.priority = addPriority(state.priority, bookId, index);
   if (state.failedVoices.has(book.voice)) state.failedVoices.delete(book.voice);
@@ -133,8 +137,12 @@ export async function request(bookId, index) {
 export async function requestAllSkipped(bookId) {
   const book = await store.updateBook(bookId, (b) => {
     for (const chapter of b.chapters) if (chapter.status === STATUS.SKIPPED) chapter.status = STATUS.PENDING;
+    b.metaUpdatedAt = Date.now();
   });
-  if (book) kick();
+  if (book) {
+    store.notify("tinbook:meta", { bookId });
+    kick();
+  }
   return book;
 }
 

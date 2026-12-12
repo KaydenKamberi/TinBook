@@ -65,6 +65,18 @@ python tests/web/real_voices.py           # needs huggingface.co
 - **Duplicate runtime files:** Vite also emits its own copies of the two onnxruntime `.wasm` files under `assets/`. They're unused because the workers point at `/vendor/`. That costs about 36 MB of deploy size and nothing at runtime.
 - **The desktop app's Wave 4 (CP4A–CP4D) is still unbuilt.** The voice picker and start-from-chapter features now exist in the web app instead. If the desktop app should get them too, Wave 4 in `docs/CHECKPOINTS.md` is still valid as written.
 
+## Cross-device sync (Supabase)
+- **What syncs:** which books are on the shelf, each book's voice and skipped chapters, and your place in each book (chapter, position, speed). Audio never syncs; each device makes its own chapters.
+- **Sign-in:** email + 6-digit code (`signInWithOtp` / `verifyOtp`), not a link. A link would open in Safari, not in the home-screen app, which has separate storage on iPhone.
+- **Tables:** `supabase/schema.sql` creates `tinbook_books` and `tinbook_progress` with row-level security (each person only sees their own rows). The publishable key in `web/src/lib/cloud.js` is meant to be public. Never put the secret key in the app.
+- **Conflicts:**
+  - The newer `meta_updated_at` wins for voice and skipped chapters. The newer `updated_at` wins for your place in a book.
+  - A book removed on one device leaves a tombstone row, so the removal reaches the others.
+  - The planner is `web/src/lib/syncPlan.js` (unit-tested); `web/src/lib/sync.js` carries the plan out.
+- **Unchanged saves are skipped:** the player doesn't save an unchanged place, and opening a book doesn't count as a change. Otherwise a device that just opened would overwrite a newer place from another device.
+- **When sync runs:** on open (before your last book loads, with a 4 s cap), when the app comes back to the front, 2 s after a shelf change, 15 s after your place changes, and every minute while open.
+- **Tests:** `tests/web/e2e_sync.py` runs two browser "devices" against a fake Supabase.
+
 ## Vercel gotcha (fixed)
 Don't set `installCommand` in `vercel.json`. When it's set, Vercel's Python builder runs that command *instead of* installing `api/requirements.txt`, and the function fails with `No module named 'flask'`. Without it, Vercel runs `npm install` for the web build and installs `api/requirements.txt` for the function on its own.
 

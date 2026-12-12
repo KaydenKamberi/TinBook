@@ -21,6 +21,7 @@
     "@fontsource-variable/literata": "5.3.1",
     "@huggingface/transformers": "3.8.1",
     "@mintplex-labs/piper-tts-web": "1.0.5",
+    "@supabase/supabase-js": "2.120.0",
     "kokoro-js": "1.2.1",
     "onnxruntime-web": "1.31.1"
   },

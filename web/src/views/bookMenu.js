@@ -62,6 +62,7 @@ export async function removeBook(book) {
   generator.cancelBook(book.id);
   if (player.getState().bookId === book.id) player.close();
   await store.deleteBook(book.id);
+  store.notify("tinbook:removed", book);
   toast(`Removed ${book.title}`);
   if (location.hash.startsWith(`#/book/${book.id}`)) location.hash = "#/library";
   onChange();
@@ -104,6 +105,7 @@ function openVoiceSheet(book) {
         generator.cancelBook(book.id);
         const updated = await store.updateBook(book.id, (b) => {
           b.voice = voice;
+          b.metaUpdatedAt = Date.now();
           for (const chapter of b.chapters) {
             if (chapter.status === STATUS.DONE || chapter.status === STATUS.ERROR) {
               chapter.status = STATUS.PENDING;
@@ -121,6 +123,7 @@ function openVoiceSheet(book) {
           await player.load(p.chapter, 0, false);
         }
         onChange(updated);
+        store.notify("tinbook:meta", { bookId: book.id });
         generator.kick();
       });
     },

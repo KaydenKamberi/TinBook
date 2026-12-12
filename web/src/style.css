@@ -127,6 +127,41 @@ button {
   color: var(--plum);
 }
 
+.topbar-right {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  align-self: center;
+}
+
+.sync-button {
+  color: var(--muted);
+}
+
+.sync-button.is-on {
+  color: var(--moss);
+}
+
+.sync-button.is-error {
+  color: var(--rust);
+}
+
+.sync-button.is-busy svg {
+  animation: breathe 1.2s ease-in-out infinite;
+}
+
+@keyframes breathe {
+  50% {
+    opacity: 0.4;
+  }
+}
+
+.account-form .field {
+  width: 100%;
+  border-radius: var(--radius-s);
+  background: var(--paper);
+}
+
 .topbar-status {
   color: var(--muted);
   font-size: 0.85rem;
