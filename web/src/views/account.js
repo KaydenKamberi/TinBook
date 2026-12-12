@@ -59,13 +59,13 @@ export function openAccount() {
                 ? `<div class="form-row">
                     <label for="sync-email">Email</label>
                     <input id="sync-email" class="field" type="email" autocomplete="email" inputmode="email" required value="${esc(email)}" />
-                    <small>We'll email you a 6-digit code. No password.</small>
+                    <small>We'll email you a sign-in link. No password.</small>
                   </div>
-                  <button class="btn btn-primary btn-block" type="submit" ${busy ? "disabled" : ""}>${busy ? "Sending" : "Email me a code"}</button>`
+                  <button class="btn btn-primary btn-block" type="submit" ${busy ? "disabled" : ""}>${busy ? "Sending" : "Email me a sign-in link"}</button>`
                 : `<div class="form-row">
-                    <label for="sync-code">Code from your email</label>
-                    <input id="sync-code" class="field" type="text" inputmode="numeric" autocomplete="one-time-code" pattern="[0-9]*" maxlength="10" required />
-                    <small>Sent to ${esc(email)}. It can take a minute to arrive.</small>
+                    <label for="sync-code">Sign-in link from your email</label>
+                    <input id="sync-code" class="field" type="text" autocomplete="one-time-code" autocapitalize="off" spellcheck="false" placeholder="Paste the link here" required />
+                    <small>Sent to ${esc(email)}; it can take a minute. On a computer, just click <b>Sign in</b> in the email. On an iPhone, press and hold <b>Sign in</b>, tap <b>Copy Link</b>, and paste it here (opening the link would sign in Safari instead of this app).</small>
                   </div>
                   <button class="btn btn-primary btn-block" type="submit" ${busy ? "disabled" : ""}>${busy ? "Checking" : "Sign in"}</button>
                   <button class="btn btn-quiet btn-block" type="button" data-act="back">Use a different email</button>`
