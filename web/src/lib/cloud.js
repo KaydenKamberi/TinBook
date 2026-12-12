@@ -15,7 +15,8 @@ export function supabase() {
       auth: {
         persistSession: true,
         autoRefreshToken: true,
-        detectSessionInUrl: false,
+        detectSessionInUrl: true, // clicking the email link opens the app already signed in
+        flowType: "implicit", // the link works even when opened in another browser
         storageKey: "tinbook-auth",
       },
     });
@@ -32,16 +33,57 @@ export async function currentUser() {
   }
 }
 
-/** Email a 6-digit sign-in code (creates the account the first time). */
+/** Email a sign-in link (and a code, if the email template includes one). */
 export async function sendCode(email) {
-  const { error } = await supabase().auth.signInWithOtp({ email, options: { shouldCreateUser: true } });
+  const { error } = await supabase().auth.signInWithOtp({
+    email,
+    options: { shouldCreateUser: true, emailRedirectTo: location.origin },
+  });
   if (error) throw new Error(friendly(error));
 }
 
-export async function verifyCode(email, code) {
-  const { data, error } = await supabase().auth.verifyOtp({ email, token: code.trim(), type: "email" });
-  if (error) throw new Error(friendly(error));
-  return data.user;
+/**
+ * Pull what's needed to sign in out of whatever was pasted: a 6-digit code,
+ * the email's "Sign in" link (possibly wrapped by a mail app's redirect), or
+ * the address the link opened (with #access_token=...).
+ */
+export function parseSignIn(text) {
+  const raw = String(text ?? "").trim();
+  if (/^\d{6,10}$/.test(raw)) return { kind: "code", code: raw };
+  let decoded = raw;
+  for (let i = 0; i < 3; i++) {
+    try {
+      const next = decodeURIComponent(decoded);
+      if (next === decoded) break;
+      decoded = next;
+    } catch {
+      break;
+    }
+  }
+  const access = decoded.match(/[#&?]access_token=([^&#\s]+)/);
+  const refresh = decoded.match(/[#&?]refresh_token=([^&#\s]+)/);
+  if (access && refresh) return { kind: "session", accessToken: access[1], refreshToken: refresh[1] };
+  const token = decoded.match(/[?&]token=([^&#\s]+)/);
+  if (token) {
+    const type = decoded.match(/[?&]type=([a-z_]+)/)?.[1] ?? "magiclink";
+    return { kind: "link", tokenHash: token[1], type };
+  }
+  return null;
+}
+
+export async function verifyCode(email, text) {
+  const parsed = parseSignIn(text);
+  if (!parsed) throw new Error("Paste the 6-digit code, or the Sign in link from the email.");
+  let result;
+  if (parsed.kind === "code") {
+    result = await supabase().auth.verifyOtp({ email, token: parsed.code, type: "email" });
+  } else if (parsed.kind === "session") {
+    result = await supabase().auth.setSession({ access_token: parsed.accessToken, refresh_token: parsed.refreshToken });
+  } else {
+    result = await supabase().auth.verifyOtp({ token_hash: parsed.tokenHash, type: parsed.type });
+  }
+  if (result.error) throw new Error(friendly(result.error));
+  return result.data.user;
 }
 
 export async function signOut() {
