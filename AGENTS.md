@@ -43,7 +43,8 @@ If you are Mistral: follow the spec **exactly**. Do not add features, refactor o
 - Raise the module's own exception class (defined in ARCHITECTURE.md) for expected failures.
 - JSON writes must be **atomic**: write to `file.tmp` then `os.replace()`. Use `core.library.write_json_atomic`.
 - Tests: `pytest`, in `tests/`, no network access in tests (mock HTTP).
-- Frontend: vanilla HTML/CSS/JS. No build step, no npm, no frameworks.
+- Desktop frontend (`desktop/`): vanilla HTML/CSS/JS. No build step, no npm, no frameworks.
+- Web app (`web/`): vanilla JS modules, built with Vite (npm). The speech engines (Piper, Kokoro) are npm packages that need bundling, which is why the web app has a build step. Still no UI framework.
 
 ## 6. Definition of done (every checkpoint)
 - [ ] All acceptance criteria in your checkpoint are met

@@ -1,0 +1,16 @@
+# Only the web app (web/, api/, core/) is deployed to Vercel.
+# The desktop app's requirements.txt pulls in Piper, Kokoro and pywebview,
+# which a serverless function can't hold, so keep it out of the upload.
+requirements.txt
+requirements-dev.txt
+desktop/
+tests/
+docs/
+library/
+voices/
+ci-out/
+.venv/
+node_modules/
+web/dist/
+web/public/vendor/
+.github/

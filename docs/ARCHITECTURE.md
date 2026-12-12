@@ -435,3 +435,12 @@ def update_local_settings(changes: dict) -> dict  # merge into config.local.json
   - Each book has a cursor (default 0). The worker picks the first chapter needing audio at index ≥ cursor, then wraps around to earlier ones. `prioritize` sets the book's cursor to `chapter_index`. So the jumped-to chapter comes first, then later chapters in order, then any earlier missing ones (skipped chapters are never picked).
   - A newer `prioritize` replaces an older one. A chapter that doesn't need audio is ignored (the book just continues). Cursors live in memory only (after a restart, generation starts from the first missing chapter).
 - Player (CP4B): whenever it needs a chapter whose `audio_url` is null — a jump (previous/next, chapter list, +30 past the end) or auto-advance — it calls `POST /api/books/<id>/chapters/<n>/generate` once for that chapter, then shows "Generating chapter N…" and starts it when ready (D-7). The chapter list shows skipped chapters as "Skipped" with a **Generate** button, and a **Generate all skipped (N)** button when N > 0.
+
+
+## 11. Web app (Vercel) — summary
+Full notes: `docs/handoffs/WEB.md`.
+- **Split of work:** the Vercel function (`api/index.py`) only searches Gutenberg and returns a book's cleaned chapters (`GET /api/book/<id>` → `{gutenberg_id, title, authors, chapters: [{title, text, words}]}`), using `core.gutenberg`, `core.text_cleaner.clean` and `core.chapters.split_chapters(text, authors)` unchanged. Everything else runs in the browser.
+- **Storage (IndexedDB `tinbook`):** `books` (id `g<gutenberg_id>`, voice, chapters with status `pending | done | skipped | error` — the same statuses as §10), `texts` and `audio` keyed `<bookId>:<index>`, `progress` (chapter, position, speed, updatedAt), `settings` (lastVoice, speed, keepAwake, kokoroMode).
+- **Voices:** IDs as in §9 (`piper:<name>`, `kokoro:<name>`), descriptions from `core/voice_catalog.json`. Piper via `@mintplex-labs/piper-tts-web` (voices in OPFS); Kokoro via `kokoro-js` (model in Cache Storage; 8-bit model on CPU, full model on WebGPU).
+- **Audio:** MP3 (mono, 48 kbps) made in the worker with lamejs, at the engine's sample rate (Piper 22.05 kHz, Kokoro 24 kHz).
+- **Generation order:** `web/src/lib/scheduler.js` — explicit requests first (newest first), then the open book from the current chapter forward and wrapping, then other books oldest first. Skipped chapters are never made unless requested; errors are not retried automatically.
