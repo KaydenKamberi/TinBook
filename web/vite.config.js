@@ -6,6 +6,8 @@ import { fileURLToPath } from "node:url";
 const isolation = {
   "Cross-Origin-Opener-Policy": "same-origin",
   "Cross-Origin-Embedder-Policy": "require-corp",
+  // Safari also wants this on the worker scripts before it will start them.
+  "Cross-Origin-Resource-Policy": "same-origin",
 };
 
 const apiTarget = process.env.TINBOOK_API_URL || "http://127.0.0.1:5001";
