@@ -71,7 +71,9 @@ jobs:
       - name: Real voices in WebKit (Safari's engine, one thread)
         timeout-minutes: 20
         continue-on-error: true
-        run: python tests/web/real_voices.py --browser webkit --out ci-out/web/voices-webkit
+        run: |
+          python tests/web/real_voices.py --browser webkit --no-service-worker --out ci-out/web/voices-webkit-nosw || true
+          python tests/web/real_voices.py --browser webkit --out ci-out/web/voices-webkit
 
       - name: Server logs
         if: failure()
