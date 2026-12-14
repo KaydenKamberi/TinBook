@@ -55,6 +55,9 @@ jobs:
       - name: Browser test, phone size
         run: python tests/web/e2e_web.py --out ci-out/web/phone
 
+      - name: Stuck voice turns into Try again
+        run: python tests/web/e2e_stuck.py --out ci-out/web/stuck
+
       - name: Browser test, desktop size
         run: python tests/web/e2e_web.py --desktop --out ci-out/web/desktop
 
@@ -64,6 +67,7 @@ jobs:
       - name: Real voices (Piper + Kokoro in Chromium)
         timeout-minutes: 15
         run: python tests/web/real_voices.py --out ci-out/web/voices
+
 
       - name: Server logs
         if: failure()

@@ -2,6 +2,15 @@
 import { Mp3Writer, PAUSES } from "../lib/audio.js";
 
 /**
+ * Safari and every iPhone browser (all WebKit) can hang forever when the speech
+ * engine runs on several threads, so there it runs on one. Slower, but it finishes.
+ */
+export const SINGLE_THREAD = (() => {
+  const ua = self.navigator?.userAgent ?? "";
+  return /iPhone|iPad|iPod/.test(ua) || (/AppleWebKit/.test(ua) && !/Chrome\/|Chromium|Edg\//.test(ua));
+})();
+
+/**
  * Answer messages {id, type, ...args} with {id, type: "progress"|"result"|"error"}.
  * A handler returns {result, transfer?}.
  */

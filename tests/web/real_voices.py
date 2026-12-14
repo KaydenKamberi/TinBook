@@ -56,18 +56,21 @@ def main() -> int:
     parser = argparse.ArgumentParser()
     parser.add_argument("--base", default="http://127.0.0.1:4173")
     parser.add_argument("--out", default="ci-out/web/voices")
+    parser.add_argument("--browser", default="chromium", choices=["chromium", "webkit"],
+                        help="webkit = Safari's engine, which runs the voices on one thread")
+    parser.add_argument("--no-service-worker", action="store_true")
     args = parser.parse_args()
     out = Path(args.out)
     out.mkdir(parents=True, exist_ok=True)
     report = {}
     failed = False
     with sync_playwright() as p:
-        browser = p.chromium.launch()
-        page = browser.new_page()
+        browser = getattr(p, args.browser).launch()
+        page = browser.new_context(service_workers="block" if args.no_service_worker else "allow").new_page()
         page.on("console", lambda m: print(f"[console.{m.type}] {m.text}"))
         page.goto(args.base)
         page.wait_for_function("() => window.__tinbook && window.__tinbook.engines")
-        print("crossOriginIsolated:", page.evaluate("crossOriginIsolated"))
+        print("browser:", args.browser, "crossOriginIsolated:", page.evaluate("crossOriginIsolated"))
         for voice in VOICES:
             print(f"--- {voice}")
             t0 = time.time()

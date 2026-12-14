@@ -30,7 +30,8 @@ serve({
     installed = false;
     return { result: true };
   },
-  async synthesize({ chunks, delay = 40 }, progress) {
+  async synthesize({ chunks, delay = 40, stall = false }, progress) {
+    if (stall) await new Promise(() => {}); // never finishes
     return renderChapter(
       chunks,
       async (text) => {

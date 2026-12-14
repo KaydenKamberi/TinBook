@@ -20,6 +20,11 @@ const params = new URLSearchParams(location.search);
 if (params.get("engine") === "fake" || sessionStorage.getItem("tinbook.fake") === "1") {
   sessionStorage.setItem("tinbook.fake", "1");
   engines.enableFakeEngine(Number(params.get("delay") ?? 40));
+  // ?stall=1: the fake engine hangs, to test the "voice got stuck" watchdog.
+  if (params.get("stall") === "1") {
+    engines.setFakeStall(true);
+    engines.setStallLimit(1500);
+  }
 }
 
 function showView(name) {

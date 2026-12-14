@@ -362,9 +362,10 @@ audio.addEventListener("ended", async () => {
   await load(index, 0, true);
 });
 
-generator.onChapterReady(async ({ bookId, index }) => {
+generator.onChapterReady(async ({ bookId, index, failed }) => {
   if (bookId !== state.bookId) return;
   await reloadBook();
+  if (failed) return; // the player shows the error and a Try again button
   if (state.waiting && index === state.chapter) {
     await load(index, pendingSeek ?? 0, state.wantPlay);
   }
