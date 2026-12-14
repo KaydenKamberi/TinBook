@@ -31,7 +31,7 @@ jobs:
         run: |
           npm ci
           python -m pip install -r api/requirements.txt pytest responses playwright
-          python -m playwright install --with-deps chromium
+          python -m playwright install --with-deps chromium webkit
 
       - name: Unit tests (web)
         run: npm test
@@ -55,6 +55,9 @@ jobs:
       - name: Browser test, phone size
         run: python tests/web/e2e_web.py --out ci-out/web/phone
 
+      - name: Stuck voice turns into Try again
+        run: python tests/web/e2e_stuck.py --out ci-out/web/stuck
+
       - name: Browser test, desktop size
         run: python tests/web/e2e_web.py --desktop --out ci-out/web/desktop
 
@@ -64,6 +67,11 @@ jobs:
       - name: Real voices (Piper + Kokoro in Chromium)
         timeout-minutes: 15
         run: python tests/web/real_voices.py --out ci-out/web/voices
+
+      - name: Real voices in WebKit (Safari's engine, one thread)
+        timeout-minutes: 20
+        continue-on-error: true
+        run: python tests/web/real_voices.py --browser webkit --out ci-out/web/voices-webkit
 
       - name: Server logs
         if: failure()

@@ -4,10 +4,11 @@
 import { env } from "@huggingface/transformers";
 import { KokoroTTS } from "kokoro-js";
 import { floatToInt16 } from "../lib/audio.js";
-import { renderChapter, serve } from "./common.js";
+import { SINGLE_THREAD, renderChapter, serve } from "./common.js";
 
 env.backends.onnx.wasm.wasmPaths = new URL("/vendor/tf/", self.location.origin).href;
 env.allowLocalModels = false;
+if (SINGLE_THREAD) env.backends.onnx.wasm.numThreads = 1;
 
 const MODEL_ID = "onnx-community/Kokoro-82M-v1.0-ONNX";
 const CACHES = ["transformers-cache", "kokoro-voices"];

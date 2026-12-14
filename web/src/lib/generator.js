@@ -53,7 +53,7 @@ export function subscribe(fn) {
   return () => listeners.delete(fn);
 }
 
-/** fn({bookId, index}) whenever a chapter finishes. */
+/** fn({bookId, index, failed?}) whenever a chapter finishes or fails. */
 export function onChapterReady(fn) {
   readyListeners.add(fn);
   return () => readyListeners.delete(fn);
@@ -270,6 +270,13 @@ async function generateChapter(book, index) {
     if (error.message === "Stopped.") return;
     console.error(error);
     await store.updateChapter(book.id, index, { status: STATUS.ERROR, error: error.message });
+    for (const fn of readyListeners) {
+      try {
+        fn({ bookId: book.id, index, failed: true });
+      } catch (err) {
+        console.error(err);
+      }
+    }
   } finally {
     state.current = null;
     emit();

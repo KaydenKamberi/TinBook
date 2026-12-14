@@ -2,7 +2,16 @@
 // file storage (OPFS), managed by piper-tts-web.
 import { HF_BASE, TtsSession, remove, stored } from "@mintplex-labs/piper-tts-web";
 import { parseWav } from "../lib/audio.js";
-import { renderChapter, serve } from "./common.js";
+import { SINGLE_THREAD, renderChapter, serve } from "./common.js";
+
+// piper-tts-web sets its thread count from navigator.hardwareConcurrency.
+if (SINGLE_THREAD) {
+  try {
+    Object.defineProperty(self.navigator, "hardwareConcurrency", { get: () => 1, configurable: true });
+  } catch {
+    // leave it; the watchdog in engines.js still catches a hang
+  }
+}
 
 const WASM_PATHS = {
   onnxWasm: new URL("/vendor/ort/", self.location.origin).href,

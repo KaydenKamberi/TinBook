@@ -62,6 +62,10 @@ const clients = new Map();
 let activeEngine = null;
 let fakeEnabled = false;
 let fakeDelay = 40;
+let fakeStall = false;
+export function setFakeStall(on) {
+  fakeStall = on;
+}
 let buildPromise = null;
 
 export function enableFakeEngine(delay = 40) {
@@ -162,7 +166,7 @@ async function engineArgs(voiceId) {
   const { engine, name } = parseVoiceId(voiceId);
   const args = { voice: name };
   if (engine === "kokoro") args.build = await kokoroBuild();
-  if (engine === "fake") args.delay = fakeDelay;
+  if (engine === "fake") Object.assign(args, { delay: fakeDelay, stall: fakeStall });
   return { engine, args };
 }
 
@@ -206,8 +210,61 @@ export async function removeVoice(voiceId) {
 export async function synthesize(voiceId, chunks, onProgress) {
   const { engine, args } = await engineArgs(voiceId);
   focusEngine(engine);
-  const { bytes, duration } = await client(engine).call("synthesize", { ...args, chunks }, onProgress);
+  const worker = client(engine);
+  const { bytes, duration } = await withWatchdog(engine, worker, (progress) =>
+    worker.call("synthesize", { ...args, chunks }, progress), onProgress);
   return { blob: new Blob([bytes], { type: "audio/mpeg" }), duration };
+}
+
+export const STUCK_MESSAGE = "the voice got stuck.";
+let stallLimitMs = 180_000;
+export function setStallLimit(ms) {
+  stallLimitMs = ms;
+}
+
+/**
+ * Fail a call that makes no progress for stallLimitMs of on-screen time, and
+ * restart its worker. Time with the app in the background doesn't count,
+ * because the phone pauses the app then.
+ */
+function withWatchdog(engine, worker, run, onProgress) {
+  return new Promise((resolve, reject) => {
+    let idle = 0;
+    let last = Date.now();
+    let done = false;
+    const finish = () => {
+      done = true;
+      clearInterval(timer);
+    };
+    const timer = setInterval(() => {
+      const now = Date.now();
+      const step = Math.min(now - last, 2000); // a long gap means the app was paused
+      last = now;
+      if (typeof document !== "undefined" && document.visibilityState !== "visible") return;
+      idle += step;
+      if (idle < stallLimitMs || done) return;
+      finish();
+      reject(new Error(STUCK_MESSAGE));
+      worker.terminate();
+      if (clients.get(engine) === worker) clients.delete(engine);
+      if (activeEngine === engine) activeEngine = null;
+    }, 1000);
+    run((p) => {
+      idle = 0;
+      onProgress?.(p);
+    }).then(
+      (value) => {
+        if (done) return;
+        finish();
+        resolve(value);
+      },
+      (error) => {
+        if (done) return;
+        finish();
+        reject(error);
+      },
+    );
+  });
 }
 
 const PREVIEW_TEXT =
