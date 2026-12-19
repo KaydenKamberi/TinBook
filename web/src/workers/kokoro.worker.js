@@ -4,9 +4,10 @@
 import { env } from "@huggingface/transformers";
 import { KokoroTTS } from "kokoro-js";
 import { floatToInt16 } from "../lib/audio.js";
+import { vendorUrl } from "../lib/vendor.js";
 import { SINGLE_THREAD, renderChapter, serve } from "./common.js";
 
-env.backends.onnx.wasm.wasmPaths = new URL("/vendor/tf/", self.location.origin).href;
+env.backends.onnx.wasm.wasmPaths = vendorUrl("tf/");
 env.allowLocalModels = false;
 if (SINGLE_THREAD) env.backends.onnx.wasm.numThreads = 1;
 

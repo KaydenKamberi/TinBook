@@ -4,7 +4,9 @@
 import { renderChapter, serve } from "./common.js";
 
 const RATE = 16000;
+const START_ERROR = "no available backend found. ERR: [wasm] RangeError: Out of memory";
 let installed = false;
+let startError = null;
 
 function beep(text) {
   const words = text.split(/\s+/).filter(Boolean).length;
@@ -30,8 +32,12 @@ serve({
     installed = false;
     return { result: true };
   },
-  async synthesize({ chunks, delay = 40, stall = false }, progress) {
+  async synthesize({ chunks, delay = 40, stall = false, failStart = false }, progress) {
     if (stall) await new Promise(() => {}); // never finishes
+    // Like onnxruntime on an iPhone that refused its memory: the engine fails to
+    // start, and this worker stays broken for good. Only a new worker recovers.
+    if (failStart) startError = START_ERROR;
+    if (startError) throw new Error(startError);
     return renderChapter(
       chunks,
       async (text) => {

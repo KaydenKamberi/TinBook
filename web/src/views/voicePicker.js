@@ -34,9 +34,11 @@ export async function fillVoiceSelect(select, preferred) {
     );
   }
   if (fake.length) groups.push(`<optgroup label="Testing">${fake.map(option).join("")}</optgroup>`);
-  select.innerHTML = groups.join("");
+  // Look this up before filling the list: setting the choice after another await
+  // could overwrite a voice picked in the meantime.
   const last = preferred ?? (await getSetting("lastVoice"));
   const pick = [last, ready[0]?.id, DEFAULT_VOICE].find((id) => id && voices.some((v) => v.id === id));
+  select.innerHTML = groups.join("");
   select.value = pick;
   return { installed, build, voices };
 }

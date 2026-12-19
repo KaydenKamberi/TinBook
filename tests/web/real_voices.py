@@ -4,6 +4,10 @@ Downloads the voices from Hugging Face, so it needs internet; it runs in CI on
 GitHub's servers (this repo's own sandboxes can't reach huggingface.co).
 Needs the app served on --base (vite preview). Saves the MP3s it makes.
 
+Then it makes each voice again with the memory limit iPhones get (1 GB instead
+of onnxruntime's 4 GB, Kokoro on the CPU like on a phone), to show the real
+models fit in it.
+
   python tests/web/real_voices.py --out ci-out/web/voices
 """
 
@@ -51,6 +55,26 @@ async ([voice, text]) => {
 }
 """
 
+IPHONE_LIMIT_MB = 1024
+IPHONE_JS = """
+async ([voice, text, limit]) => {
+  const t = window.__tinbook;
+  const engine = voice.split(":")[0];
+  t.engines.stopAll();
+  t.engines.setEngineMemoryLimit(limit);
+  if (engine === "kokoro") {
+    await t.store.setSetting("kokoroMode", "cpu");
+    t.engines.resetKokoroBuild();
+    await t.engines.downloadVoice(voice, () => {});
+  }
+  const started = performance.now();
+  const {blob, duration} = await t.engines.synthesize(voice, [{text, paragraphEnd: true}], () => {});
+  const info = await t.engines.engineInfo(engine);
+  t.engines.setEngineMemoryLimit(null);
+  return {duration, size: blob.size, synthSeconds: (performance.now() - started) / 1000, info};
+}
+"""
+
 
 def main() -> int:
     parser = argparse.ArgumentParser()
@@ -92,6 +116,20 @@ def main() -> int:
             ok = result["installed"] and result["duration"] > 3 and is_mp3
             if not ok:
                 print(f"FAILED {voice}: bad output")
+                failed = True
+        for voice in VOICES:
+            print(f"--- {voice} with the iPhone memory limit ({IPHONE_LIMIT_MB} MB)")
+            try:
+                result = page.evaluate(IPHONE_JS, [voice, TEXT, IPHONE_LIMIT_MB])
+            except Exception as error:  # noqa: BLE001
+                print(f"FAILED {voice} (iPhone limit): {error}")
+                report[f"{voice} (iPhone limit)"] = {"error": str(error)}
+                failed = True
+                continue
+            report[f"{voice} (iPhone limit)"] = result
+            print(json.dumps(result, indent=2))
+            if result["duration"] <= 3 or result["info"]["memoryMB"] != IPHONE_LIMIT_MB:
+                print(f"FAILED {voice} (iPhone limit): bad output or the limit wasn't applied")
                 failed = True
         browser.close()
     (out / "report.json").write_text(json.dumps(report, indent=2))

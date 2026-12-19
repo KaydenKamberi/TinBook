@@ -4,6 +4,7 @@
 import { chunkText } from "./chunk.js";
 import { parseVoiceId } from "./catalog.js";
 import * as engines from "./engines.js";
+import { STOPPED, voiceStartMessage, worthRetrying } from "./failures.js";
 import { STATUS, addPriority, nextJob, prunePriority } from "./scheduler.js";
 import * as store from "./store.js";
 
@@ -239,18 +240,41 @@ async function generateChapter(book, index) {
     return; // failedVoices now blocks this book until the user retries
   }
 
+  // Until the engine has loaded the voice, a failure is the voice's (it would
+  // fail every chapter the same way); after that, it's this chapter's.
+  let blame = "voice";
   try {
     const text = await store.getText(book.id, index);
     const { engine } = parseVoiceId(voice);
     const chunks = chunkText(text ?? "", engine === "kokoro" ? 240 : 400);
-    state.current = { ...state.current, stage: "speaking", done: 0, total: chunks.length };
+    if (!chunks.length) {
+      blame = "chapter";
+      throw new Error("This chapter has no text to read.");
+    }
+    state.current = { ...state.current, stage: "loading", loaded: 0, total: 0 };
     emit();
-    const { blob, duration } = await engines.synthesize(voice, chunks, (p) => {
+    const onProgress = (p) => {
+      if (p.stage === "ready") blame = "chapter";
       if (!state.current) return;
       if (p.stage === "downloading") state.current = { ...state.current, stage: "loading", loaded: p.loaded, total: p.total };
-      else state.current = { ...state.current, stage: "speaking", done: p.done, total: p.total };
+      else if (p.stage === "ready") state.current = { ...state.current, stage: "speaking", done: 0, total: p.total };
+      else if (p.stage === "speaking") state.current = { ...state.current, stage: "speaking", done: p.done, total: p.total };
+      else return;
       emit();
-    });
+    };
+    let made;
+    try {
+      made = await engines.synthesize(voice, chunks, onProgress);
+    } catch (error) {
+      if (!worthRetrying(error.message) || !(await stillWanted(book.id, voice, index))) throw error;
+      // engines.synthesize has already swapped in a fresh worker.
+      console.warn("Trying the chapter once more on a fresh engine:", error);
+      await new Promise((resolve) => setTimeout(resolve, 1000));
+      if (!(await stillWanted(book.id, voice, index))) throw error;
+      blame = "voice";
+      made = await engines.synthesize(voice, chunks, onProgress);
+    }
+    const { blob, duration } = made;
     // The book may have been deleted or switched to another voice meanwhile.
     const latest = await store.getBook(book.id);
     if (!latest || latest.voice !== voice || latest.chapters[index]?.status !== STATUS.PENDING) return;
@@ -267,8 +291,14 @@ async function generateChapter(book, index) {
   } catch (error) {
     const latest = await store.getBook(book.id);
     if (!latest || latest.voice !== voice) return; // cancelled on purpose
-    if (error.message === "Stopped.") return;
+    if (error.message === STOPPED) return;
     console.error(error);
+    if (blame === "voice") {
+      // Pause the books that use this voice, with one Try again, instead of
+      // failing their chapters one after another. The chapter stays pending.
+      state.failedVoices.set(voice, voiceStartMessage(error.message));
+      return;
+    }
     await store.updateChapter(book.id, index, { status: STATUS.ERROR, error: error.message });
     for (const fn of readyListeners) {
       try {
@@ -281,6 +311,12 @@ async function generateChapter(book, index) {
     state.current = null;
     emit();
   }
+}
+
+/** Is this chapter still waiting to be made in this voice? */
+async function stillWanted(bookId, voice, index) {
+  const latest = await store.getBook(bookId);
+  return Boolean(latest && latest.voice === voice && latest.chapters[index]?.status === STATUS.PENDING);
 }
 
 /** Load settings, start generating, keep the wake lock in sync. */
