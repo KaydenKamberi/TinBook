@@ -25,6 +25,8 @@ if (params.get("engine") === "fake" || sessionStorage.getItem("tinbook.fake") ==
     engines.setFakeStall(true);
     engines.setStallLimit(1500);
   }
+  // ?failstart=1: the fake engine fails to start, like an iPhone out of memory.
+  if (params.get("failstart") === "1") engines.setFakeFailStart(true);
 }
 
 function showView(name) {

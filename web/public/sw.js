@@ -52,7 +52,10 @@ self.addEventListener("fetch", (event) => {
           fetch(request).then((response) => {
             if (response.ok) {
               const copy = response.clone();
-              caches.open(CACHE).then((cache) => cache.put(request, copy));
+              caches.open(CACHE).then(async (cache) => {
+                await cache.put(request, copy);
+                if (url.pathname.startsWith("/vendor/")) await dropOldVendor(cache, url.pathname);
+              });
             }
             return response;
           }),
@@ -60,3 +63,13 @@ self.addEventListener("fetch", (event) => {
     );
   }
 });
+
+// The speech runtimes live in /vendor/<version>/ (see web/src/lib/vendor.js).
+// When a new version is fetched, the cached copies of older ones (60+ MB) go.
+async function dropOldVendor(cache, pathname) {
+  const current = pathname.split("/").slice(0, 3).join("/") + "/";
+  for (const request of await cache.keys()) {
+    const path = new URL(request.url).pathname;
+    if (path.startsWith("/vendor/") && !path.startsWith(current)) await cache.delete(request);
+  }
+}

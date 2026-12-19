@@ -2,7 +2,8 @@ name: Web check
 
 # The Vercel web app: unit tests, build, API tests, a phone-size and a
 # desktop-size browser walkthrough (test engine), and a run of the REAL Piper
-# and Kokoro voices in Chromium. Downloads: the run page -> Artifacts.
+# and Kokoro voices in Chromium, also with the 1 GB memory limit iPhones get.
+# Downloads: the run page -> Artifacts.
 
 on:
   workflow_dispatch:
@@ -57,6 +58,9 @@ jobs:
 
       - name: Stuck voice turns into Try again
         run: python tests/web/e2e_stuck.py --out ci-out/web/stuck
+
+      - name: Voice that can't start (iPhone out of memory) pauses with Try again
+        run: python tests/web/e2e_engine_fail.py --out ci-out/web/engine-fail
 
       - name: Browser test, desktop size
         run: python tests/web/e2e_web.py --desktop --out ci-out/web/desktop

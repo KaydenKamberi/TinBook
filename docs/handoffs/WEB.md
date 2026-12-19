@@ -29,15 +29,16 @@ The desktop app is untouched and still works.
 ## Files
 - `api/index.py`, `api/requirements.txt`: the Vercel function.
 - `vercel.json`: the build (`npm run build` → `web/dist`), the `/api/*` rewrite, and the COOP/COEP headers (multithreaded WebAssembly). `.vercelignore` keeps the desktop `requirements.txt` (Piper/Kokoro/pywebview) out of the deploy.
-- `package.json`: pinned web dependencies. `scripts/web/copy-vendor.mjs` copies the WebAssembly runtimes into `web/public/vendor/` (gitignored) so the app serves them itself instead of loading them from CDNs.
-- `web/src/lib/`: `scheduler.js` (what to make next, pure), `chunk.js` (sentence chunks), `audio.js` (WAV parse, MP3 writer), `store.js` (IndexedDB), `catalog.js` (voices), `engines.js` (workers), `generator.js` (background queue), `player.js`.
+- `package.json`: pinned web dependencies. `scripts/web/copy-vendor.mjs` copies the WebAssembly runtimes into `web/public/vendor/<content hash>/` (gitignored) so the app serves them itself instead of loading them from CDNs, and patches onnxruntime's loader (`scripts/web/patch-ort.mjs`). See "iPhone out of memory" below.
+- `web/src/lib/`: `scheduler.js` (what to make next, pure), `chunk.js` (sentence chunks), `audio.js` (WAV parse, MP3 writer), `store.js` (IndexedDB), `catalog.js` (voices), `engines.js` (workers), `generator.js` (background queue), `failures.js` (retry and failure wording), `phonemize.js` (Piper's phonemizer, batched), `vendor.js` (where the runtimes are served), `player.js`.
 - `web/src/workers/`: Piper, Kokoro, and a fake engine for tests (`?engine=fake`).
 - `web/src/views/`: the screens.
 - Tests:
-  - `web/test/*.test.js`: 26 tests, run with `npm test`.
+  - `web/test/*.test.js`: 54 tests, run with `npm test` (including the onnxruntime memory patch and the real phonemizer).
   - `tests/test_web_api.py`: 20 tests.
   - `tests/web/e2e_web.py`: browser walkthrough with the fake engine, at phone and desktop size.
-  - `tests/web/real_voices.py`: real Piper + Kokoro in Chromium.
+  - `tests/web/e2e_stuck.py`, `tests/web/e2e_engine_fail.py`: a voice that hangs, and one that can't start (iPhone out of memory), each recover with Try again.
+  - `tests/web/real_voices.py`: real Piper + Kokoro in Chromium, then again with the iPhone 1 GB memory limit.
   - `tests/web/mock_api.py`: the API with fixture books, for the browser tests.
   - `.github/workflows/web-check.yml`: runs all of the above on every PR and push to main.
 
@@ -50,6 +51,8 @@ python tests/web/mock_api.py &            # fixture books on :5001
 npx vite preview --config web/vite.config.js --host 127.0.0.1 --port 4173 &
 python tests/web/e2e_web.py               # phone size
 python tests/web/e2e_web.py --desktop
+python tests/web/e2e_stuck.py
+python tests/web/e2e_engine_fail.py
 python tests/web/real_voices.py           # needs huggingface.co
 ```
 
@@ -79,6 +82,18 @@ python tests/web/real_voices.py           # needs huggingface.co
 
 ## Vercel gotcha (fixed)
 Don't set `installCommand` in `vercel.json`. When it's set, Vercel's Python builder runs that command *instead of* installing `api/requirements.txt`, and the function fails with `No module named 'flask'`. Without it, Vercel runs `npm install` for the web build and installs `api/requirements.txt` for the function on its own.
+
+## iPhone out of memory (fixed)
+Kayden's iPhone 11 (iOS 18.7) showed "This chapter couldn't be made: no available backend found. ERR: [wasm] RangeError: Out of memory" on every chapter, and Try again failed instantly.
+
+- **Cause:** every onnxruntime-web build (Piper's and the one inside transformers.js for Kokoro) creates its memory as `new WebAssembly.Memory({initial: 256, maximum: 65536, shared: true})`, even on one thread. A shared memory can't move, so Safari reserves the whole 4 GB up front, and iOS often refuses, especially after earlier engine workers (previews, restarts) whose memory iOS hasn't given back yet.
+- **Why Try again didn't help:** onnxruntime remembers a failed start for the life of its worker, and the app kept reusing that worker. The generator then failed every remaining chapter the same way.
+- **Fixes:**
+  - `scripts/web/patch-ort.mjs` patches both onnxruntime loaders to ask `globalThis.tinbookWasmMemory` for the memory first. `web/src/workers/common.js` sets that hook: on iPhone/iPad (`engines.isAppleMobile()`) the page sends `memoryLimitMB: 1024`, and the hook tries 1 GB, then 512 MB, then 256 MB. Elsewhere it's onnxruntime's own 4 GB. Every worker answers `info` (`engines.engineInfo(engine)`) with the limit and the memory it got.
+  - The patched files are served from `/vendor/<hash of their contents>/`, because `/vendor/` files are cached as immutable for a year (vercel.json) and by the service worker. A changed runtime gets a new folder name on its own; the service worker deletes older cached folders.
+  - `engines.synthesize` swaps in a fresh worker after any failure. The generator tries a failed chapter once more. If the voice can't load at all, the chapter stays pending and the book pauses with one message and Try again, instead of every chapter going red.
+  - The Piper worker no longer uses piper-tts-web's `TtsSession`. That started a new phonemizer (16 MB of memory plus its 18 MB data file) for every sentence chunk and never freed a model when switching voices. Now one phonemizer run handles up to 16 chunks (`web/src/lib/phonemize.js`), the data file is read once per worker, and a replaced voice's model is released. piper-tts-web is still used for its file layout (`stored`, `remove`).
+- **Tested here:** unit tests, the browser tests, and the real Piper worker in Chromium with iPhone emulation and a stand-in model (huggingface.co is blocked in this sandbox): it reserved 1 GB, and 65 chunks took 7 phonemizer runs instead of 65. CI runs the real voices with the 1 GB limit. iOS Safari itself can only be checked on a phone.
 
 ## Contract changes
 None to existing contracts. New: ARCHITECTURE §11 (web app). AGENTS.md now allows npm and Vite in `web/` only.

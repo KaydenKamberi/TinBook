@@ -2,6 +2,7 @@
 // chapter generation, plus throwaway workers for voice previews so a preview
 // never waits behind a long chapter.
 import { KOKORO_BUILDS, catalog, parseVoiceId } from "./catalog.js";
+import { STUCK_MESSAGE } from "./failures.js";
 import { getSetting } from "./store.js";
 
 const FACTORIES = {
@@ -17,6 +18,7 @@ class WorkerClient {
     this.nextId = 1;
     this.calls = new Map();
     this.chain = Promise.resolve();
+    this.dead = false; // terminated or crashed: client() starts a new one
     this.worker.onmessage = (event) => {
       const { id, type, ...data } = event.data ?? {};
       const call = this.calls.get(id);
@@ -31,9 +33,8 @@ class WorkerClient {
       }
     };
     this.worker.onerror = (event) => {
-      const error = new Error(event.message || `The ${engine} engine crashed.`);
-      for (const call of this.calls.values()) call.reject(error);
-      this.calls.clear();
+      // An uncaught error leaves the engine in an unknown state: replace it.
+      this.stop(new Error(event.message || `The ${engine} engine crashed.`));
     };
   }
 
@@ -41,6 +42,10 @@ class WorkerClient {
   call(type, args = {}, onProgress) {
     const run = () =>
       new Promise((resolve, reject) => {
+        if (this.dead) {
+          reject(new Error("Stopped."));
+          return;
+        }
         const id = this.nextId++;
         this.calls.set(id, { resolve, reject, onProgress });
         this.worker.postMessage({ id, type, ...args });
@@ -51,8 +56,12 @@ class WorkerClient {
   }
 
   terminate() {
+    this.stop(new Error("Stopped."));
+  }
+
+  stop(error) {
+    this.dead = true;
     this.worker.terminate();
-    const error = new Error("Stopped.");
     for (const call of this.calls.values()) call.reject(error);
     this.calls.clear();
   }
@@ -63,8 +72,13 @@ let activeEngine = null;
 let fakeEnabled = false;
 let fakeDelay = 40;
 let fakeStall = false;
+let fakeFailStart = false;
 export function setFakeStall(on) {
   fakeStall = on;
+}
+/** Tests: the fake engine fails to start, like onnxruntime out of memory on an iPhone. */
+export function setFakeFailStart(on) {
+  fakeFailStart = on;
 }
 let buildPromise = null;
 
@@ -77,8 +91,15 @@ export const isFakeEnabled = () => fakeEnabled;
 
 function client(engine) {
   if (!FACTORIES[engine]) throw new Error(`Unknown voice engine: ${engine}`);
-  if (!clients.has(engine)) clients.set(engine, new WorkerClient(engine));
+  if (!clients.get(engine) || clients.get(engine).dead) clients.set(engine, new WorkerClient(engine));
   return clients.get(engine);
+}
+
+/** Stop a generation worker; the next call for its engine starts a fresh one. */
+function retire(engine, worker) {
+  if (!worker.dead) worker.terminate();
+  if (clients.get(engine) === worker) clients.delete(engine);
+  if (activeEngine === engine) activeEngine = null;
 }
 
 /** Free memory: stop every generation worker except `keep`. */
@@ -95,7 +116,30 @@ function focusEngine(engine) {
 
 export function isMobile() {
   if (navigator.userAgentData?.mobile) return true;
-  return /Android|iPhone|iPad|iPod/i.test(navigator.userAgent) || (navigator.maxTouchPoints > 1 && /Macintosh/.test(navigator.userAgent));
+  return /Android|iPhone|iPad|iPod/i.test(navigator.userAgent) || isAppleMobile();
+}
+
+/** iPhone or iPad (iPadOS Safari says it's a Mac; touch gives it away). */
+export function isAppleMobile() {
+  return /iPhone|iPad|iPod/i.test(navigator.userAgent) || (navigator.maxTouchPoints > 1 && /Macintosh/.test(navigator.userAgent));
+}
+
+/**
+ * onnxruntime reserves 4 GB of memory up front, which iPhones and iPads often
+ * refuse ("RangeError: Out of memory"), so there the engines ask for 1 GB
+ * (see workers/common.js). Piper and Kokoro's CPU model need a few hundred MB.
+ */
+export const APPLE_MEMORY_LIMIT_MB = 1024;
+let memoryLimitOverride = null;
+
+/** Tests: force a memory limit in MB (0 = none), or null for the device default. */
+export function setEngineMemoryLimit(mb) {
+  memoryLimitOverride = mb;
+}
+
+function memoryLimitMB() {
+  if (memoryLimitOverride !== null) return memoryLimitOverride;
+  return isAppleMobile() ? APPLE_MEMORY_LIMIT_MB : 0;
 }
 
 async function hasWebGpu() {
@@ -164,10 +208,15 @@ export async function installedVoices() {
 
 async function engineArgs(voiceId) {
   const { engine, name } = parseVoiceId(voiceId);
-  const args = { voice: name };
+  const args = { voice: name, memoryLimitMB: memoryLimitMB() };
   if (engine === "kokoro") args.build = await kokoroBuild();
-  if (engine === "fake") Object.assign(args, { delay: fakeDelay, stall: fakeStall });
+  if (engine === "fake") Object.assign(args, { delay: fakeDelay, stall: fakeStall, failStart: fakeFailStart });
   return { engine, args };
+}
+
+/** What an engine's generation worker runs with: threads, memory limit, memory in use. */
+export async function engineInfo(engine) {
+  return client(engine).call("info");
 }
 
 /** Download a voice (for Kokoro: the shared model). onProgress({loaded, total}). */
@@ -211,12 +260,20 @@ export async function synthesize(voiceId, chunks, onProgress) {
   const { engine, args } = await engineArgs(voiceId);
   focusEngine(engine);
   const worker = client(engine);
-  const { bytes, duration } = await withWatchdog(engine, worker, (progress) =>
-    worker.call("synthesize", { ...args, chunks }, progress), onProgress);
-  return { blob: new Blob([bytes], { type: "audio/mpeg" }), duration };
+  try {
+    const { bytes, duration } = await withWatchdog(engine, worker, (progress) =>
+      worker.call("synthesize", { ...args, chunks }, progress), onProgress);
+    return { blob: new Blob([bytes], { type: "audio/mpeg" }), duration };
+  } catch (error) {
+    // A failed engine can stay broken: onnxruntime remembers a failed start for
+    // the life of its worker, and running out of memory kills its WebAssembly.
+    // So whatever went wrong, the next call starts on a fresh worker.
+    retire(engine, worker);
+    throw error;
+  }
 }
 
-export const STUCK_MESSAGE = "the voice got stuck.";
+export { STUCK_MESSAGE };
 let stallLimitMs = 180_000;
 export function setStallLimit(ms) {
   stallLimitMs = ms;
@@ -245,9 +302,7 @@ function withWatchdog(engine, worker, run, onProgress) {
       if (idle < stallLimitMs || done) return;
       finish();
       reject(new Error(STUCK_MESSAGE));
-      worker.terminate();
-      if (clients.get(engine) === worker) clients.delete(engine);
-      if (activeEngine === engine) activeEngine = null;
+      retire(engine, worker);
     }, 1000);
     run((p) => {
       idle = 0;
